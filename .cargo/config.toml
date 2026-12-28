@@ -1,0 +1,3 @@
+# wavpack-sys ships a CMake project with a pre-3.5 minimum.
+[env]
+CMAKE_POLICY_VERSION_MINIMUM = { value = "3.5", force = false }

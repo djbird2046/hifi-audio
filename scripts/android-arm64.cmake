@@ -1,0 +1,4 @@
+# wavpack-sys invokes CMake independently of Cargo's target selection.
+set(ANDROID_ABI "arm64-v8a" CACHE STRING "" FORCE)
+set(ANDROID_PLATFORM "android-24" CACHE STRING "" FORCE)
+include("$ENV{ANDROID_NDK_HOME}/build/cmake/android.toolchain.cmake")

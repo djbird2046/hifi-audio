@@ -1,0 +1,2 @@
+-keep class org.hifiaudio.AudioOutput { *; }
+-keep class org.hifiaudio.AudioOutput$* { *; }

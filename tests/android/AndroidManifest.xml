@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.hifiaudio.localtest">
+    <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="35" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <application android:label="HiFi playback test" android:extractNativeLibs="true" />
+    <instrumentation android:name=".Playback" android:targetPackage="org.hifiaudio.localtest" />
+</manifest>

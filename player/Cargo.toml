@@ -1,0 +1,39 @@
+[package]
+name = "hifi-audio-player"
+description = "Native PCM output and transport for HiFi Audio"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+broker = ["dep:serde_json", "dep:httparse"]
+
+[dependencies]
+hifi-audio-core = { path = ".." }
+thiserror = "2"
+
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+serde_json = { version = "1.0", optional = true }
+httparse = { version = "1.10", optional = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libloading = "0.8.9"
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21.1"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { version = "0.62.2", features = [
+    "Win32_Media_Audio", "Win32_Media_KernelStreaming", "Win32_Media_Multimedia",
+    "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_Foundation"
+] }
+
+[build-dependencies]
+cc = "1.2"
+
+[dev-dependencies]
+tempfile = "3"
