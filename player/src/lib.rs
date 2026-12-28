@@ -16,7 +16,9 @@ mod ios;
 #[cfg(target_os = "windows")]
 mod windows;
 
-pub use hifi_audio_core::{PcmFormat, SampleFormat, StreamInfo};
+pub use hifi_audio_core::{
+    BufferedDecoder, Codec, Decoder, Error as DecodeError, PcmFormat, SampleFormat, StreamInfo,
+};
 pub use transport::Player;
 
 #[derive(thiserror::Error, Debug)]

@@ -102,6 +102,49 @@ fn shared(_: PcmFormat, _: Option<&str>, _: Mode) -> Result<Opened> {
         device_rate: Some(48000),
     })
 }
+
+#[test]
+fn opus_file_uses_the_same_playback_transport() {
+    struct FloatOutput;
+    impl Sink for FloatOutput {
+        fn queued(&mut self) -> Result<u64> {
+            Ok(0)
+        }
+        fn write(&mut self, pcm: &[u8]) -> Result<usize> {
+            assert_eq!(pcm.len() % 8, 0);
+            Ok(pcm.len() / 8)
+        }
+    }
+
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/lossy.opus");
+    let p = Player::using(
+        crate::Decoder::open(path).unwrap(),
+        Options {
+            mode: Mode::Standard,
+            device: None,
+        },
+        |fmt, _, _| {
+            assert_eq!(fmt.sample_rate, 48000);
+            assert_eq!(fmt.sample_format, SampleFormat::F32Le);
+            Ok(Opened {
+                sink: Box::new(FloatOutput),
+                backend: Backend::Alsa,
+                route: Route::Shared,
+                device_rate: Some(48000),
+            })
+        },
+    )
+    .unwrap();
+    let source = p.status().unwrap().source;
+    assert_eq!(source.codec, crate::Codec::Opus);
+    p.seek_to_frame(30151).unwrap();
+    assert_eq!(p.play().unwrap().output.unwrap().submitted, source.format);
+    assert_eq!(
+        await_state(&p, State::Finished).position,
+        source.total_frames
+    );
+}
+
 #[test]
 fn seek_while_full_and_pause_stop_are_responsive() {
     let p = Player::using(

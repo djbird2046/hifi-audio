@@ -1,10 +1,14 @@
 # hifi-audio-player
 
-Play local lossless audio through ALSA on Linux, WASAPI on Windows, AudioTrack on Android, or AudioQueue on iOS. The player reads ahead in a bounded buffer, handles device backpressure, and drains queued audio at the end of a track.
+Play local audio through ALSA on Linux, WASAPI on Windows, AudioTrack on Android, or AudioQueue on iOS. The player reads ahead in a bounded buffer, handles device backpressure, and drains queued audio at the end of a track.
+
+`Player::open` accepts every format supported by the decoder through the same interface, including the lossy MP3, AAC-LC, Ogg Vorbis, and Ogg Opus formats. These codecs supply F32LE PCM to playback. [Supported formats](https://github.com/djbird2046/hifi-audio#formats)
+
+`hifi_audio_player` also exports `Decoder` and `BufferedDecoder`, so projects that both read PCM and play files can use this crate for both.
 
 ## Install
 
-Once the crate is available on crates.io, add it to your Rust project.
+Add the player to your Rust project from crates.io.
 
 ```sh
 cargo add hifi-audio-player

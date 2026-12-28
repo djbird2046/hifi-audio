@@ -1,6 +1,6 @@
 [package]
 name = "hifi-audio-ffi"
-description = "C ABI for the HiFi Audio streaming decoder"
+description = "C ABI for HiFi Audio decoding and playback"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -18,8 +18,8 @@ wavpack = ["hifi-audio-core/wavpack"]
 broker = ["hifi-audio-player/broker"]
 
 [dependencies]
-hifi-audio-core = { version = "0.1.0", path = ".." }
-hifi-audio-player = { version = "0.1.0", path = "../player" }
+hifi-audio-core = { version = "0.2.0", path = ".." }
+hifi-audio-player = { version = "0.2.0", path = "../player" }
 
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "0.21.1"

@@ -2,19 +2,19 @@
 
 [English](README.md)
 
-HiFi Audio 提供本地无损解码和原生 PCM 播放。纯解码使用 `hifi-audio-core`，播放使用 `hifi-audio-player`，C 和 Flutter FFI 宿主可以链接 `hifi-audio-ffi`。只使用解码器时无需链接任何设备后端。
+HiFi Audio 提供本地音频解码和原生 PCM 播放。同一个打开接口会从文件内容识别支持的有损和无损编码。纯解码使用 `hifi-audio-core`，播放使用 `hifi-audio-player`，C 和 Flutter FFI 宿主可以链接 `hifi-audio-ffi`。
 
 **音质验证分为两部分。** 解码器可以逐字节比对参考 PCM。播放器报告应用提交的格式、系统输出模式、已知的设备采样率和降级原因。即使系统接受了独占请求，也需要在实际输出设备上另行验证数字信号。
 
 ## 原生播放
 
-播放器发布到 crates.io 后，可以在 Rust 项目中添加依赖。
+可以从 crates.io 为 Rust 项目添加播放器依赖。
 
 ```sh
 cargo add hifi-audio-player
 ```
 
-使用同级源码目录时，可添加 `hifi-audio-player = { path = "../hifi-audio/player" }`。在 Linux 或 Windows 上，从 HiFi Audio 源码目录运行以下命令，将文件路径和设备名替换为本机的值。[完整播放示例](https://github.com/djbird2046/hifi-audio/blob/main/player/examples/play.rs)
+要使用当前源码的格式支持，可在同级项目中添加 `hifi-audio-player = { path = "../hifi-audio/player" }`。在 Linux 或 Windows 上，从 HiFi Audio 源码目录运行以下命令，将文件路径和设备名替换为本机的值。[完整播放示例](https://github.com/djbird2046/hifi-audio/blob/main/player/examples/play.rs)
 
 ```sh
 cargo run --locked -p hifi-audio-player --example play -- track.flac hifi
@@ -28,7 +28,7 @@ cargo run --locked -p hifi-audio-player --features broker --example play -- trac
 |---|---|
 | `Standard` | 允许系统混音和采样率转换。优先提交原格式，必要时在共享路径转为 F32，S32 或 F64 可能损失精度。 |
 | `HiFi`（默认） | 优先尝试设备直出或 iOS 会话采样率匹配。无法满足时尝试共享输出并记录原因。指定的设备不可用时可能失败。 |
-| `BitPerfect` | 要求系统接受源格式和采样率，并提供独占或 USB 直出路径。条件不足即报错，不切换到共享模式。 |
+| `BitPerfect` | 要求系统接受解码后的 PCM 格式和采样率，并提供独占或 USB 直出路径。条件不足即报错。 |
 
 播放器在独立线程中输出，解码线程提前读取有限帧数。应用只发送控制命令，无需经 Dart 传输每块 PCM。打开文件不占用设备，`play` 时协商输出。`pause` 释放设备，恢复时根据已消费帧数的估计值重新定位并协商。`seek_to_frame` 使用绝对源帧，播放中定位会丢弃旧缓冲。`stop` 回到起点，正常结束会排空队列。暂停和系统输出时钟之间存在设备相关误差。
 
@@ -66,25 +66,31 @@ cargo run --locked --bin hifi -- verify tests/data/ramp.m4a reference.pcm
 
 ## 文件格式
 
-| 输入 | 支持范围 |
-| --- | --- |
-| FLAC | Symphonia 解码和定位。尾部有额外数据时，可用 Claxon 复核最后一个完整音频块的 CRC 和帧数。 |
-| WAV、AIFF | 线性 PCM。整数输出为 U8、S16LE、S24LE、S32LE，浮点保留 F32LE 或 F64LE。8 位有符号数据平移为 U8。 |
-| ALAC | 读取 MP4 或 M4A 内的 ALAC 实际精度。打包时检查会被移除的填充位。 |
-| APE | 小端 16、24、32 位整数，单声道或双声道。 |
-| WavPack | 通过 `wavpack` 可选功能读取非混合模式的无损整数音频。 |
+| 输入 | 压缩类型 | 支持范围 |
+| --- | --- | --- |
+| FLAC | 无损 | Symphonia 解码和定位。尾部有额外数据时，可用 Claxon 复核最后一个完整音频块的 CRC 和帧数。 |
+| WAV、AIFF 线性 PCM | 未压缩 | 整数输出为 U8、S16LE、S24LE、S32LE，浮点保留 F32LE 或 F64LE。8 位有符号数据平移为 U8。 |
+| MP4/M4A 内的 ALAC | 无损 | 读取 ALAC 实际精度，打包时检查会被移除的填充位。 |
+| APE | 无损 | 小端 16、24、32 位整数，单声道或双声道。 |
+| WavPack | 无损 | 通过 `wavpack` 功能读取非混合模式的整数音频。 |
+| MP3 | **有损** | 支持 Layer III 的固定和可变码率，并按文件提供的元数据裁掉编码延迟与填充。 |
+| MP4/M4A 或 ADTS（`.aac`）内的 AAC-LC | **有损** | 单声道或双声道。输出沿用解封装器提供的时间轴，可能保留开头的编码预热帧。 |
+| Ogg Vorbis | **有损** | 通过 Ogg 流头识别 Vorbis。 |
+| Ogg Opus（`.opus` 或 `.ogg`） | **有损** | 以 48 kHz 解码，跳过 Opus 头部声明的预跳过帧，并裁掉末尾填充。 |
 
-音频需要有确定的总帧数、稳定的采样率及可识别的声道布局，最多支持 8 声道。不支持的有效位宽、有损音源、混合模式 WavPack 和 DSD 会返回错误。运行时无需 FFmpeg。
+四种有损编码默认启用，输出交错排列的 F32LE PCM。`BitPerfect` 指解码后的 PCM 按协商格式送入系统输出，源文件的压缩损失仍然存在。定位使用绝对 PCM 帧，并预解码之前的一小段音频。跳转后的样本值可能与连续解码略有差异。
+
+音频需要有可确定的总帧数、稳定的采样率及可识别的声道布局，最多支持 8 声道。ADTS 和没有可靠帧数的 MP3 会在打开时扫描压缩包。当前支持范围不包含 HE-AAC、混合模式 WavPack、DSD 和未知声道布局。默认解码器无需额外的系统编解码库，FFmpeg 仅用于生成测试文件。
 
 ## 接入
 
-解码器发布到 crates.io 后，可以在 Rust 项目中添加依赖。
+可以从 crates.io 为 Rust 项目添加解码器依赖。
 
 ```sh
 cargo add hifi-audio-core
 ```
 
-使用同级源码目录时，可添加 `hifi-audio-core = { path = "../hifi-audio" }`。[Rust 示例](README.md#rust) · [FFI 构建说明](https://github.com/djbird2046/hifi-audio/tree/main/ffi) · [C 头文件](https://github.com/djbird2046/hifi-audio/blob/main/ffi/include/hifi_audio.h) · [C 调用测试](tests/ffi.c)
+使用同级源码目录时，可添加 `hifi-audio-core = { path = "../hifi-audio" }`。同时需要解码和播放的 Rust 应用只需依赖 `hifi-audio-player`，它也导出了 `Decoder` 和 `BufferedDecoder`。Rust 调用方把文件路径传给 `Decoder::open` 或 `Player::open`。C 和 Flutter 宿主使用 `hifi_open` 或 `hifi_player_open`。读取 PCM 时根据接口返回的格式处理缓冲。[Rust 示例](README.md#rust) · [FFI 构建说明](https://github.com/djbird2046/hifi-audio/tree/main/ffi) · [C 头文件](https://github.com/djbird2046/hifi-audio/blob/main/ffi/include/hifi_audio.h) · [C 调用测试](tests/ffi.c)
 
 - 一帧包含每个声道各一个样本。交错排列的双声道 S24LE 每帧占 6 字节，声道顺序按照 WAVE 声道掩码从低位到高位排列。
 - `Decoder::read_frames` 同步返回本次读到的帧数。一次可以少于请求量，返回 0 才表示结束。
@@ -106,7 +112,7 @@ rustup target add aarch64-linux-android aarch64-apple-ios
 
 Android 需要设置 `ANDROID_NDK_HOME` 和 JDK 17 或更高版本，脚本默认使用 SDK 35 的 android.jar，可通过 `ANDROID_JAR` 指定 API 34 或更新版本的文件。最低运行版本为 API 24。iOS 使用 Xcode，默认最低版本 15，目标为 ARM64 真机。去掉 `--wavpack` 可关闭 WavPack 支持。启用 WavPack 需要 CMake、C 编译器和 libclang。在其他工程中使用 CMake 4 构建此依赖时，可设置 `CMAKE_POLICY_VERSION_MINIMUM=3.5`。
 
-脚本会链接一个 C 客户端，并将头文件及库输出到 `dist/android-arm64` 或 `dist/ios-arm64`。链接检查不包含真机播放。常规测试直接使用项目内的合成数据，APE 覆盖两个静音块。需要重新生成测试文件时可用 `python3 scripts/fixtures.py`，此步骤需要 FFmpeg。
+脚本会链接一个 C 客户端，并将头文件及库输出到 `dist/android-arm64` 或 `dist/ios-arm64`。常规测试使用随库提供的合成样本，覆盖无损逐字节校验、有损解码、定位和 C 接口。用 `python3 scripts/fixtures.py` 可重新生成样本，此步骤需要带 libmp3lame 和 libopus 编码器的 FFmpeg。
 
 Linux 安装 ALSA 后可运行 `cargo test --locked -p hifi-audio-player --features broker -- --include-ignored`，通过 ALSA null 空设备和临时 Unix 套接字验证播放与 Broker 协议。移动端的[静音测试](tests/playback.c)会生成一秒全零采样，检查暂停、定位、恢复、自然结束和严格模式拒绝。先构建 Android AAR，再用本机 ARM64 模拟器的序列号运行 `./scripts/test-android.sh emulator-5554`。脚本默认使用 SDK 35 和 Build Tools 35.0.0，临时安装独立测试包并在退出时卸载。Apple Silicon 上安装 `aarch64-apple-ios-sim` Rust 目标后可运行 `./scripts/test-ios-sim.sh`，可选参数为已启动模拟器的 UDID。
 

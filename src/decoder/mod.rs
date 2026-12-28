@@ -28,8 +28,8 @@ pub struct Decoder {
 }
 
 impl Decoder {
-    /// Open an existing lossless audio file. Unknown durations and ambiguous
-    /// formats are rejected rather than guessed.
+    /// Open an existing audio file. The stream must have a known frame count
+    /// or enough packet information to determine it.
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
         let path = path.as_ref();
         let mut file = File::open(path)?;

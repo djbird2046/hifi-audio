@@ -1,5 +1,7 @@
 //! Symphonia supplies packet boundaries, native seeking and planar samples.
 //! Never pass integer samples through a float mixer or a 16-bit intermediate.
+mod lossy;
+
 use std::{fs::File, io::Seek, path::Path};
 use symphonia::{
     core::{
@@ -7,6 +9,7 @@ use symphonia::{
         codecs::audio::{AudioCodecParameters, AudioDecoder, well_known::*},
         formats::{FormatReader, SeekMode, SeekTo, TrackType, probe::Hint},
         io::MediaSourceStream,
+        packet::Packet,
         units::{TimeBase, Timestamp},
     },
     default::{get_codecs, get_probe},
@@ -16,8 +19,10 @@ use symphonia_common::apple::audio::alac::MagicCookie;
 use super::Packets;
 use crate::{Codec, Error, PcmFormat, Result, SampleFormat, StreamInfo};
 
+type Reader = Box<dyn FormatReader>;
+
 struct Media {
-    reader: Box<dyn FormatReader>,
+    reader: Reader,
     decoder: Box<dyn AudioDecoder>,
     track: u32,
     format: PcmFormat,
@@ -44,13 +49,17 @@ fn encoding(params: &AudioCodecParameters) -> Result<(Codec, SampleFormat)> {
             let cookie = MagicCookie::read(data).map_err(Error::decode)?;
             return Ok((Codec::Alac, SampleFormat::integer(cookie.bit_depth.into())?));
         }
+        CODEC_ID_MP3 => return Ok((Codec::Mp3, F32Le)),
+        CODEC_ID_AAC => return Ok((Codec::Aac, F32Le)),
+        CODEC_ID_VORBIS => return Ok((Codec::Vorbis, F32Le)),
+        CODEC_ID_OPUS => return Ok((Codec::Opus, F32Le)),
         CODEC_ID_PCM_U8 | CODEC_ID_PCM_S8 => U8,
         CODEC_ID_PCM_S16LE | CODEC_ID_PCM_S16BE => S16Le,
         CODEC_ID_PCM_S24LE | CODEC_ID_PCM_S24BE => S24Le,
         CODEC_ID_PCM_S32LE | CODEC_ID_PCM_S32BE => S32Le,
         CODEC_ID_PCM_F32LE | CODEC_ID_PCM_F32BE => F32Le,
         CODEC_ID_PCM_F64LE | CODEC_ID_PCM_F64BE => F64Le,
-        _ => return Err(Error::Unsupported("expected linear PCM, FLAC or ALAC")),
+        _ => return Err(Error::Unsupported("unsupported audio codec")),
     };
     if params
         .bits_per_sample
@@ -75,10 +84,7 @@ pub(super) fn open(file: File, path: &Path) -> Result<(StreamInfo, Box<dyn Packe
     if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
         hint.with_extension(ext);
     }
-    let stream = MediaSourceStream::new(Box::new(file.try_clone()?), Default::default());
-    let reader = get_probe()
-        .probe(&hint, stream, Default::default(), Default::default())
-        .map_err(Error::decode)?;
+    let reader = probe_reader(&file, &hint)?;
     let track = reader
         .default_track(TrackType::Audio)
         .ok_or(Error::Unsupported("no audio track"))?;
@@ -88,18 +94,15 @@ pub(super) fn open(file: File, path: &Path) -> Result<(StreamInfo, Box<dyn Packe
         .and_then(|p| p.audio())
         .ok_or(Error::Invalid("missing codec information"))?;
     let (codec, sample) = encoding(params)?;
+    if matches!(codec, Codec::Mp3 | Codec::Aac | Codec::Vorbis | Codec::Opus) {
+        let track = track.clone();
+        return lossy::open(file, reader, &track, codec);
+    }
     let decoder = get_codecs()
         .make_audio_decoder(params, &Default::default())
         .map_err(Error::decode)?;
-    let params = decoder.codec_params();
-    let rate = params
-        .sample_rate
-        .ok_or(Error::Invalid("missing sample rate"))?;
-    let channels = params
-        .channels
-        .as_ref()
-        .ok_or(Error::Invalid("missing channel layout"))?;
-    let format = format(rate, channels, sample)?;
+    let format = decoder_format(&*decoder, sample)?;
+    let rate = format.sample_rate;
     if track.start_ts.get() != 0
         || track
             .time_base
@@ -126,12 +129,40 @@ pub(super) fn open(file: File, path: &Path) -> Result<(StreamInfo, Box<dyn Packe
     Ok((info, Box::new(media)))
 }
 
-fn flac_reader(file: &mut File) -> Result<Box<dyn FormatReader>> {
-    file.rewind()?;
+fn decoder_format(decoder: &dyn AudioDecoder, sample: SampleFormat) -> Result<PcmFormat> {
+    let params = decoder.codec_params();
+    let rate = params
+        .sample_rate
+        .ok_or(Error::Invalid("missing sample rate"))?;
+    let channels = params
+        .channels
+        .as_ref()
+        .ok_or(Error::Invalid("missing channel layout"))?;
+    format(rate, channels, sample)
+}
+
+fn probe_reader(file: &File, hint: &Hint) -> Result<Reader> {
     let stream = MediaSourceStream::new(Box::new(file.try_clone()?), Default::default());
     get_probe()
-        .probe(&Hint::new(), stream, Default::default(), Default::default())
+        .probe(hint, stream, Default::default(), Default::default())
         .map_err(Error::decode)
+}
+
+fn rewind_reader(file: &mut File) -> Result<Reader> {
+    file.rewind()?;
+    probe_reader(file, &Hint::new())
+}
+
+fn next_track_packet(
+    reader: &mut dyn FormatReader,
+    track: u32,
+) -> symphonia::core::errors::Result<Option<Packet>> {
+    loop {
+        match reader.next_packet()? {
+            Some(packet) if packet.track_id != track => continue,
+            packet => return Ok(packet),
+        }
+    }
 }
 
 // Some encoders append non-frame data to FLAC. If the demuxer cannot
@@ -144,7 +175,7 @@ fn last_flac_block(
     format: PcmFormat,
     out: &mut Vec<u8>,
 ) -> Result<()> {
-    let mut reader = flac_reader(file)?;
+    let mut reader = rewind_reader(file)?;
     if start > 0 {
         let to = SeekTo::Timestamp {
             ts: Timestamp::new(start as i64),
@@ -187,7 +218,7 @@ impl Packets for Media {
         // seek lands exactly on a sync word. Re-probe the same open file
         // before using its seek table, without reopening a replaceable path.
         if let Some(source) = &mut self.flac_source {
-            self.reader = flac_reader(source)?;
+            self.reader = rewind_reader(source)?;
             if frame == 0 {
                 self.decoder.reset();
                 return Ok(0);
@@ -206,25 +237,20 @@ impl Packets for Media {
     }
 
     fn decode(&mut self, start: u64, out: &mut Vec<u8>) -> Result<()> {
-        let packet = loop {
-            let packet = match self.reader.next_packet() {
-                Ok(Some(packet)) => packet,
-                Err(symphonia::core::errors::Error::IoError(e))
-                    if e.kind() != std::io::ErrorKind::UnexpectedEof =>
-                {
-                    return Err(Error::Io(e));
-                }
-                Ok(None) | Err(symphonia::core::errors::Error::IoError(_)) => {
-                    if let Some(file) = &mut self.flac_source {
-                        return last_flac_block(file, start, self.total_frames, self.format, out);
-                    }
-                    return Err(Error::Invalid("truncated audio stream"));
-                }
-                Err(e) => return Err(Error::decode(e)),
-            };
-            if packet.track_id == self.track {
-                break packet;
+        let packet = match next_track_packet(&mut *self.reader, self.track) {
+            Ok(Some(packet)) => packet,
+            Err(symphonia::core::errors::Error::IoError(e))
+                if e.kind() != std::io::ErrorKind::UnexpectedEof =>
+            {
+                return Err(Error::Io(e));
             }
+            Ok(None) | Err(symphonia::core::errors::Error::IoError(_)) => {
+                if let Some(file) = &mut self.flac_source {
+                    return last_flac_block(file, start, self.total_frames, self.format, out);
+                }
+                return Err(Error::Invalid("truncated audio stream"));
+            }
+            Err(e) => return Err(Error::decode(e)),
         };
         if packet.pts.get() != start as i64 {
             return Err(Error::Invalid("non-contiguous packet timeline"));

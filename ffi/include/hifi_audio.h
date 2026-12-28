@@ -17,7 +17,8 @@ enum HifiStatus {
     HIFI_DECODE_ERROR = -4, HIFI_OUT_OF_RANGE = -5, HIFI_PANIC = -6, HIFI_OUTPUT_ERROR = -7
 };
 enum HifiCodec {
-    HIFI_PCM = 1, HIFI_FLAC = 2, HIFI_ALAC = 3, HIFI_APE = 4, HIFI_WAVPACK = 5
+    HIFI_PCM = 1, HIFI_FLAC = 2, HIFI_ALAC = 3, HIFI_APE = 4, HIFI_WAVPACK = 5,
+    HIFI_MP3 = 6, HIFI_AAC = 7, HIFI_VORBIS = 8, HIFI_OPUS = 9
 };
 enum HifiSampleFormat {
     HIFI_U8 = 1, HIFI_S16_LE = 2, HIFI_S24_LE = 3,

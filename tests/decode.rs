@@ -65,6 +65,124 @@ fn read_to_end(d: &mut Decoder) -> Vec<u8> {
 }
 
 #[test]
+fn lossy_files_report_and_seek_their_playable_frames() {
+    let cases = [
+        ("lossy.mp3", Codec::Mp3, 62611),
+        ("lossy-no-xing.mp3", Codec::Mp3, 64512),
+        ("lossy.m4a", Codec::Aac, 63635),
+        ("lossy.aac", Codec::Aac, 64512),
+        ("lossy.ogg", Codec::Vorbis, 62656),
+        ("lossy.opus", Codec::Opus, 62611),
+    ];
+    for (name, codec, frames) in cases {
+        let mut decoder = Decoder::open(fixture(name)).unwrap();
+        let info = decoder.info();
+        assert_eq!((info.codec, info.total_frames), (codec, frames), "{name}");
+        assert_eq!(info.format.sample_rate, 48000, "{name}");
+        assert_eq!(info.format.channel_mask, 3, "{name}");
+        assert_eq!(info.format.sample_format, SampleFormat::F32Le, "{name}");
+
+        let pcm = read_to_end(&mut decoder);
+        let stride = info.format.frame_bytes();
+        assert_eq!(pcm.len(), frames as usize * stride, "{name}");
+        let samples = pcm
+            .chunks_exact(4)
+            .map(|bytes| f32::from_le_bytes(bytes.try_into().unwrap()));
+        assert!(samples.clone().all(f32::is_finite), "{name}");
+        assert!(samples.clone().any(|value| value.abs() > 0.05), "{name}");
+
+        for start in [frames - 143, 317, 27431, 0, 48011] {
+            decoder
+                .seek_to_frame(start)
+                .unwrap_or_else(|error| panic!("{name} seek to frame {start}: {error}"));
+            assert_eq!(decoder.position(), start, "{name}");
+            let mut buffer = [0; 97 * 8];
+            let count = decoder.read_frames(&mut buffer).unwrap();
+            assert!(count > 0, "{name}");
+            let offset = start as usize * stride;
+            let reference = &pcm[offset..offset + count * stride];
+            for (actual, expected) in buffer[..count * stride]
+                .chunks_exact(4)
+                .zip(reference.chunks_exact(4))
+            {
+                let actual = f32::from_le_bytes(actual.try_into().unwrap());
+                let expected = f32::from_le_bytes(expected.try_into().unwrap());
+                // A reset lossy decoder may converge to slightly different
+                // samples after preroll. A shifted frame is still an error.
+                assert!(
+                    (actual - expected).abs() < 0.01,
+                    "{name} at frame {start}: {actual} != {expected}"
+                );
+            }
+        }
+        decoder.seek_to_frame(frames).unwrap();
+        assert_eq!(decoder.read_frames(&mut [0; 8]).unwrap(), 0, "{name}");
+    }
+}
+
+#[test]
+fn ogg_opus_is_detected_from_bytes() {
+    let mut file = tempfile::Builder::new().suffix(".ogg").tempfile().unwrap();
+    file.write_all(&std::fs::read(fixture("lossy.opus")).unwrap())
+        .unwrap();
+    let decoder = Decoder::open(file.path()).unwrap();
+    assert_eq!(decoder.info().codec, Codec::Opus);
+}
+
+#[test]
+fn mono_mp3_and_short_opus_use_front_center() {
+    for (name, codec, rate, frames) in [
+        ("lossy-mono.mp3", Codec::Mp3, 22050, 10584),
+        ("lossy-short.opus", Codec::Opus, 48000, 240),
+    ] {
+        let mut decoder = Decoder::open(fixture(name)).unwrap();
+        let info = decoder.info();
+        assert_eq!((info.codec, info.total_frames), (codec, frames), "{name}");
+        assert_eq!(info.format.sample_rate, rate, "{name}");
+        assert_eq!(info.format.channel_mask, 0x4, "{name}");
+        assert_eq!(
+            read_to_end(&mut decoder).len(),
+            frames as usize * 4,
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn opus_surround_uses_wave_speaker_order() {
+    let mut decoder = Decoder::open(fixture("lossy-surround.opus")).unwrap();
+    let info = decoder.info();
+    assert_eq!(info.codec, Codec::Opus);
+    assert_eq!(info.format.channel_mask, 0x3f);
+    assert_eq!(info.total_frames, 13440);
+    let pcm = read_to_end(&mut decoder);
+    let frequencies = [293, 421, 544, 79, 671, 755];
+    for (channel, expected) in frequencies.into_iter().enumerate() {
+        let power = |hz| {
+            let mut real = 0.0;
+            let mut imag = 0.0;
+            for (index, frame) in pcm.chunks_exact(24).enumerate().skip(960) {
+                let sample = f32::from_le_bytes(frame[channel * 4..][..4].try_into().unwrap());
+                let phase = std::f64::consts::TAU * hz as f64 * index as f64 / 48000.0;
+                let (sin, cos) = phase.sin_cos();
+                real += f64::from(sample) * cos;
+                imag += f64::from(sample) * sin;
+            }
+            real * real + imag * imag
+        };
+        let strongest = frequencies
+            .into_iter()
+            .map(|hz| (hz, power(hz)))
+            .max_by(|(_, left), (_, right)| left.total_cmp(right))
+            .unwrap();
+        assert_eq!(
+            strongest.0, expected,
+            "wrong frequency in channel {channel}"
+        );
+    }
+}
+
+#[test]
 fn hi_res_decodes_and_repeated_seeks_preserve_every_bit() {
     let pcm = ramp(10531 * 2, 24);
     for (name, codec) in [("ramp.flac", Codec::Flac), ("ramp.m4a", Codec::Alac)] {
@@ -177,7 +295,7 @@ fn disabled_wavpack_is_explicit() {
 }
 
 #[test]
-fn corrupt_and_lossy_input_is_not_substituted() {
+fn corrupt_and_unsupported_input_is_not_substituted() {
     // A-law WAVE is compressed with loss, despite the filename.
     let f = wav(6, 8, &[0; 128]);
     assert!(Decoder::open(f.path()).is_err());

@@ -46,8 +46,37 @@ static void verify(const char *path, size_t buffer_frames) {
     hifi_close(d);
 }
 
+static void verify_lossy(const char *path, enum HifiCodec codec) {
+    HifiDecoder *decoder = NULL;
+    HifiInfo info;
+    uint8_t pcm[129];
+    size_t frames;
+    uint64_t position;
+    assert(hifi_open(path, 0, &decoder, &info) == HIFI_OK);
+    assert(info.codec == (uint32_t)codec && info.sample_rate == 48000);
+    assert(info.channels == 2 && info.frame_bytes == 8 && info.sample_format == HIFI_F32_LE);
+    assert(hifi_seek(decoder, info.total_frames - 16) == HIFI_OK);
+    assert(hifi_position(decoder, &position) == HIFI_OK && position == info.total_frames - 16);
+    size_t remaining = 16;
+    while (remaining) {
+        assert(hifi_read(decoder, pcm, sizeof(pcm), &frames) == HIFI_OK);
+        assert(frames && frames <= remaining);
+        remaining -= frames;
+    }
+    assert(hifi_read(decoder, pcm, sizeof(pcm), &frames) == HIFI_EOF && frames == 0);
+    hifi_close(decoder);
+
+    HifiPlayer *player = NULL;
+    HifiPlayback status;
+    assert(hifi_player_open(path, HIFI_MODE_HIFI, NULL, &player) == HIFI_OK);
+    assert(hifi_player_status(player, &status) == HIFI_OK);
+    assert(status.source.codec == info.codec && status.source.total_frames == info.total_frames);
+    assert(status.state == HIFI_STOPPED);
+    hifi_player_close(player);
+}
+
 int main(int argc, char **argv) {
-    assert(argc == 2 && hifi_abi_version() == HIFI_ABI_VERSION);
+    assert((argc == 2 || argc == 7) && hifi_abi_version() == HIFI_ABI_VERSION);
     HifiDecoder *d = NULL;
     HifiInfo info;
     assert(hifi_open(NULL, 0, &d, &info) == HIFI_INVALID_ARGUMENT && d == NULL);
@@ -70,6 +99,10 @@ int main(int argc, char **argv) {
     assert(hifi_player_play(NULL) == HIFI_INVALID_ARGUMENT);
     hifi_player_close(p);
     hifi_player_close(NULL);
+    if (argc == 7) {
+        const enum HifiCodec lossy_codecs[] = {HIFI_MP3, HIFI_AAC, HIFI_AAC, HIFI_VORBIS, HIFI_OPUS};
+        for (int i = 2; i < argc; i++) verify_lossy(argv[i], lossy_codecs[i - 2]);
+    }
     puts("C ABI OK");
     return 0;
 }

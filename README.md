@@ -2,19 +2,19 @@
 
 [中文说明](README-zh_CN.md)
 
-Stream a local lossless file as PCM or play it on Android, iOS, Windows or Linux. The decoder crate stays independent of output libraries. The player negotiates a device, feeds it from a bounded decode worker, handles backpressure and drains the final buffer. C hosts can use both APIs through the same library.
+Stream a local audio file as PCM or play it on Android, iOS, Windows or Linux. The same open call detects supported lossless and lossy encodings from the file. The decoder crate stays independent of output libraries. The player negotiates a device, feeds it from a bounded decode worker, handles backpressure and drains the final buffer. C hosts can use both APIs through the same library.
 
 **Fidelity reporting** covers two boundaries. Compare decoded bytes against a reference with `hifi verify`. Use the player report to inspect the PCM submitted to the OS and the negotiated route. A matching rate or an exclusive endpoint cannot establish what reaches the DAC.
 
 ## Playback
 
-Once the player crate is available on crates.io, add it to your Rust project.
+Add the player to a Rust project from crates.io.
 
 ```sh
 cargo add hifi-audio-player
 ```
 
-For a sibling checkout, use `hifi-audio-player = { path = "../hifi-audio/player" }`. From the HiFi Audio checkout on Windows or Linux, run the example with a local file and a valid device. [Rust player example](https://github.com/djbird2046/hifi-audio/blob/main/player/examples/play.rs)
+To try this checkout's format support, use `hifi-audio-player = { path = "../hifi-audio/player" }` in a sibling project. From the HiFi Audio checkout on Windows or Linux, run the example with a local file and a valid device. [Rust player example](https://github.com/djbird2046/hifi-audio/blob/main/player/examples/play.rs)
 
 ```sh
 cargo run --locked -p hifi-audio-player --example play -- track.flac hifi
@@ -26,7 +26,7 @@ cargo run --locked -p hifi-audio-player --features broker --example play -- trac
 
 - `Standard` allows system mixing and rate conversion. It first submits the source encoding. If the shared endpoint rejects it, the player can convert to F32. This can reduce S32 and F64 precision.
 - `HiFi` is the default. It requests a direct path or a matching iOS session rate. Shared fallback is reported. An unavailable explicit device can still fail.
-- `BitPerfect` requires the exact format and rate on an exclusive or USB direct transport. Failure never selects a shared path.
+- `BitPerfect` requires the decoded PCM format and rate on an exclusive or USB direct transport. Failure never selects a shared path.
 
 `Player::open` prepares one file. `play` negotiates an endpoint. `pause` releases the endpoint and resumes from the estimated consumed frame on the next play. A seek uses absolute source frames and discards queued audio. Stop resets the position. Natural EOF drains the queue. Obtain the most recent report from `status()`. Position is approximate due to hardware latency. The application manages playlists, audio focus, background entitlements, media controls and resuming after interruptions.
 
@@ -62,13 +62,13 @@ Expected result for the last command is `PCM matches the reference for all 10531
 
 ## Rust
 
-Once the decoder crate is available on crates.io, add it to your Rust project.
+Add the decoder to a Rust project from crates.io.
 
 ```sh
 cargo add hifi-audio-core
 ```
 
-For a sibling checkout, use `hifi-audio-core = { path = "../hifi-audio" }` in the dependencies section.
+To use this checkout from a sibling project, set `hifi-audio-core = { path = "../hifi-audio" }`. Pass any supported file path to `Decoder::open` and read its PCM format from `StreamInfo`. For a Rust app that both decodes and plays, `hifi-audio-player` exposes `Decoder` and `BufferedDecoder` alongside `Player`.
 
 ```rust
 use hifi_audio_core::{Decoder, Error};
@@ -91,15 +91,21 @@ For read-ahead use `BufferedDecoder::new(decoder, 8192)?`. Its worker fills a ri
 
 ## Formats
 
-| Input | Handling |
-| --- | --- |
-| FLAC | Symphonia with sample-accurate seek. Claxon can recover a complete CRC-checked last block before trailing metadata. |
-| WAV, AIFF | Linear PCM. Packed integers use U8, S16LE, S24LE or S32LE. Float stays F32LE or F64LE. Signed 8-bit input is biased to U8. |
-| ALAC inside MP4/M4A | Read precision from the ALAC configuration. Reject packing that would discard significant bits. |
-| Monkey’s Audio | Little-endian 16/24/32-bit integer mono or stereo via ape-decoder. |
-| WavPack | Enable `wavpack` for non-hybrid lossless integer streams via libwavpack. |
+| Input | Compression | Handling |
+| --- | --- | --- |
+| FLAC | Lossless | Symphonia with sample-accurate seek. Claxon can recover a complete CRC-checked last block before trailing metadata. |
+| Linear PCM in WAV or AIFF | Uncompressed | Packed integers use U8, S16LE, S24LE or S32LE. Float stays F32LE or F64LE. Signed 8-bit input is biased to U8. |
+| ALAC in MP4/M4A | Lossless | Read precision from the ALAC configuration. Reject packing that would discard significant bits. |
+| Monkey’s Audio (APE) | Lossless | Little-endian 16/24/32-bit integer mono or stereo via ape-decoder. |
+| WavPack | Lossless | Enable `wavpack` for non-hybrid integer streams via libwavpack. |
+| MP3 | **Lossy** | Layer III with support for constant and variable bit rates. Apply encoder delay and padding when declared. |
+| AAC-LC in MP4/M4A or ADTS (`.aac`) | **Lossy** | Mono or stereo. AAC can retain encoder priming when the demuxer does not expose it. |
+| Ogg Vorbis | **Lossy** | Detect Vorbis from the Ogg stream headers. |
+| Ogg Opus (`.opus` or `.ogg`) | **Lossy** | Decode at 48 kHz and apply Opus pre-skip and end trimming. |
 
-A supported stream needs a known frame count, a stable rate and a representable layout of up to eight channels. Unusual valid-bit widths, lossy codecs, hybrid WavPack, DSD and unknown layouts are outside this version. Errors propagate to the caller. Decoding requires no runtime FFmpeg or format conversion.
+All four lossy codecs are enabled by default and produce interleaved F32LE PCM. `BitPerfect` describes the transport of that decoded PCM. It leaves the source codec’s compression losses in place. Seeks use absolute output frames and decode some preceding packets to warm up the decoder. Decoded samples after a seek can differ slightly from a continuous decode.
+
+A supported stream needs a determinable frame count, a stable rate and a representable layout of up to eight channels. ADTS and MP3 files without a reliable frame count are scanned at open time. HE-AAC, hybrid WavPack, DSD and unknown layouts are outside the supported range. The default decoders build without a native codec library. FFmpeg is used to generate test fixtures.
 
 ## Native hosts
 
@@ -124,7 +130,7 @@ cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 ./scripts/test-ffi.sh
 ```
 
-Tests cover byte fidelity, partial frames, backward and forward seeks, EOF, corrupt input, ring-buffer invalidation and C interoperability. APE has a synthetic two-packet silence fixture. Use `python3 scripts/fixtures.py` to regenerate the vectors with FFmpeg. Normal tests use the checked-in fixtures.
+Tests cover lossless PCM fidelity, lossy decode and seek, partial frames, EOF, corrupt input, ring-buffer invalidation and C interoperability. Use `python3 scripts/fixtures.py` to regenerate the synthetic vectors with FFmpeg, including its libmp3lame and libopus encoders. Normal tests use the checked-in fixtures.
 
 Playback tests cover partial writes, delayed data, drain and pause, strict format rejection, asynchronous device loss and optional broker sessions over a temporary Unix socket. Run `cargo test --locked -p hifi-audio-player --features broker -- --include-ignored` on Linux with ALSA's null PCM to exercise the real ALSA API. [The mobile smoke test](tests/playback.c) generates one second of zero-valued PCM and checks start, pause, seek, resume, EOF and strict rejection without a selected direct output.
 

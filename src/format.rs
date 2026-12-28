@@ -10,6 +10,10 @@ pub enum Codec {
     Alac = 3,
     Ape = 4,
     WavPack = 5,
+    Mp3 = 6,
+    Aac = 7,
+    Vorbis = 8,
+    Opus = 9,
 }
 
 /// Samples are interleaved and packed without per-sample padding.

@@ -1,6 +1,8 @@
 # hifi-audio-ffi
 
-C ABI for HiFi Audio's local lossless decoder and native PCM player. C, C++, and Flutter FFI hosts link the native library and use its bundled header.
+C ABI for HiFi Audio's local audio decoder and native PCM player. C, C++, and Flutter FFI hosts link the native library and use its bundled header.
+
+Both open functions detect the codec from the file and accept the same inputs as the Rust decoder. The lossy MP3, AAC-LC, Ogg Vorbis, and Ogg Opus decoders return interleaved `HIFI_F32_LE` PCM. `HifiInfo` reports the codec, sample rate, and frame size. [Supported formats](https://github.com/djbird2046/hifi-audio#formats)
 
 ## Build and link
 

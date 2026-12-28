@@ -1,4 +1,4 @@
-//! Inspect lossless audio or write interleaved PCM to a new file.
+//! Inspect audio or write interleaved PCM to a new file.
 use hifi_audio_core::Decoder;
 use std::{
     env,

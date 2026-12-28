@@ -1,4 +1,4 @@
-//! Streaming lossless audio for local files.
+//! Streaming audio decoding for local files.
 //!
 //! All positions and counts use PCM frames. Each frame contains one sample
 //! per channel. A matching sink format alone cannot verify hardware output.
