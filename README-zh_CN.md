@@ -8,7 +8,13 @@ HiFi Audio 提供本地无损解码和原生 PCM 播放。纯解码使用 `hifi-
 
 ## 原生播放
 
-Rust 宿主可以添加 `hifi-audio-player = { path = "../hifi-audio/player" }`。参见[完整播放示例](player/examples/play.rs)和 [C 接口](ffi/include/hifi_audio.h)。在 Linux 或 Windows 本机可运行以下命令，将路径和设备名替换为本机的值。
+播放器发布到 crates.io 后，可以在 Rust 项目中添加依赖。
+
+```sh
+cargo add hifi-audio-player
+```
+
+使用同级源码目录时，可添加 `hifi-audio-player = { path = "../hifi-audio/player" }`。在 Linux 或 Windows 上，从 HiFi Audio 源码目录运行以下命令，将文件路径和设备名替换为本机的值。[完整播放示例](https://github.com/djbird2046/hifi-audio/blob/main/player/examples/play.rs)
 
 ```sh
 cargo run --locked -p hifi-audio-player --example play -- track.flac hifi
@@ -72,7 +78,13 @@ cargo run --locked --bin hifi -- verify tests/data/ramp.m4a reference.pcm
 
 ## 接入
 
-同级 Rust 项目可以添加 `hifi-audio-core = { path = "../hifi-audio" }`。工作区内的 crate 均已关闭 Cargo 发布。参见 [Rust 示例](README.md#rust)、[C 头文件](ffi/include/hifi_audio.h)和 [C 调用测试](tests/ffi.c)。
+解码器发布到 crates.io 后，可以在 Rust 项目中添加依赖。
+
+```sh
+cargo add hifi-audio-core
+```
+
+使用同级源码目录时，可添加 `hifi-audio-core = { path = "../hifi-audio" }`。[Rust 示例](README.md#rust) · [FFI 构建说明](https://github.com/djbird2046/hifi-audio/tree/main/ffi) · [C 头文件](https://github.com/djbird2046/hifi-audio/blob/main/ffi/include/hifi_audio.h) · [C 调用测试](tests/ffi.c)
 
 - 一帧包含每个声道各一个样本。交错排列的双声道 S24LE 每帧占 6 字节，声道顺序按照 WAVE 声道掩码从低位到高位排列。
 - `Decoder::read_frames` 同步返回本次读到的帧数。一次可以少于请求量，返回 0 才表示结束。

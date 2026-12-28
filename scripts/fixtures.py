@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Rebuild the small, non-musical test vectors. Requires Python 3 and FFmpeg."""
 from pathlib import Path
+from shutil import copyfile
 import struct
 import subprocess
 import zlib
 
-HERE = Path(__file__).resolve().parents[1] / "tests" / "data"
+ROOT = Path(__file__).resolve().parents[1]
+HERE = ROOT / "tests" / "data"
 
 
 def ramp(name, codec, bits, rate, channels, frames):
@@ -35,6 +37,9 @@ def silence_ape():
 
 if __name__ == "__main__":
     ramp("ramp.flac", "flac", 24, 96000, 2, 10531)
+    player_data = ROOT / "player" / "tests" / "data"
+    player_data.mkdir(parents=True, exist_ok=True)
+    copyfile(HERE / "ramp.flac", player_data / "ramp.flac")
     ramp("ramp.m4a", "alac", 24, 96000, 2, 10531)
     ramp("ramp.aiff", "pcm_s16be", 16, 44100, 1, 319)
     ramp("ramp.wv", "wavpack", 16, 48000, 2, 1003)

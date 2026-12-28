@@ -9,7 +9,7 @@ edition = "2024"
 rust-version = "1.85"
 license = "MIT"
 repository = "https://github.com/djbird2046/hifi-audio"
-publish = false
+publish = ["crates-io"]
 
 [package]
 name = "hifi-audio-core"

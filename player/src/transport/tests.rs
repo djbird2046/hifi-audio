@@ -2,12 +2,10 @@ use super::*;
 use crate::{Backend, Mode, PcmFormat, Route, SampleFormat, output::Opened};
 use std::sync::Mutex;
 
+const RAMP_FLAC: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/ramp.flac");
+
 fn src() -> Decoder {
-    Decoder::open(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../tests/data/ramp.flac"
-    ))
-    .unwrap()
+    Decoder::open(RAMP_FLAC).unwrap()
 }
 fn await_state(p: &Player, state: State) -> Status {
     let deadline = Instant::now() + Duration::from_secs(5);
@@ -220,7 +218,7 @@ fn late_device_loss_is_visible_and_never_retries_on_a_different_device() {
 #[test]
 fn alsa_null_cannot_be_used_as_an_exclusive_device() {
     let p = Player::open(
-        concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/data/ramp.flac"),
+        RAMP_FLAC,
         Options {
             mode: Mode::BitPerfect,
             device: Some("null".into()),
@@ -235,7 +233,7 @@ fn alsa_null_cannot_be_used_as_an_exclusive_device() {
 #[ignore = "needs libasound.so.2 and an ALSA null PCM"]
 fn alsa_null_plays_real_pcm() {
     let p = Player::open(
-        concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/data/ramp.flac"),
+        RAMP_FLAC,
         Options {
             mode: Mode::HiFi,
             device: Some("null".into()),

@@ -8,7 +8,13 @@ Stream a local lossless file as PCM or play it on Android, iOS, Windows or Linux
 
 ## Playback
 
-Add `hifi-audio-player = { path = "../hifi-audio/player" }` to a sibling project. See the [Rust player example](player/examples/play.rs) and the [C interface](ffi/include/hifi_audio.h). On Windows or Linux, substitute a local file and a valid device.
+Once the player crate is available on crates.io, add it to your Rust project.
+
+```sh
+cargo add hifi-audio-player
+```
+
+For a sibling checkout, use `hifi-audio-player = { path = "../hifi-audio/player" }`. From the HiFi Audio checkout on Windows or Linux, run the example with a local file and a valid device. [Rust player example](https://github.com/djbird2046/hifi-audio/blob/main/player/examples/play.rs)
 
 ```sh
 cargo run --locked -p hifi-audio-player --example play -- track.flac hifi
@@ -56,7 +62,13 @@ Expected result for the last command is `PCM matches the reference for all 10531
 
 ## Rust
 
-For a sibling project, use `hifi-audio-core = { path = "../hifi-audio" }` in the dependencies section. Cargo publication is disabled throughout the workspace.
+Once the decoder crate is available on crates.io, add it to your Rust project.
+
+```sh
+cargo add hifi-audio-core
+```
+
+For a sibling checkout, use `hifi-audio-core = { path = "../hifi-audio" }` in the dependencies section.
 
 ```rust
 use hifi_audio_core::{Decoder, Error};
@@ -91,7 +103,7 @@ A supported stream needs a known frame count, a stable rate and a representable 
 
 ## Native hosts
 
-See [the C header](ffi/include/hifi_audio.h) and [the C consumer](tests/ffi.c). Pass zero for synchronous decoding or the read-ahead frame capacity. Serialize calls on a given handle. Check `hifi_abi_version()` before use. Do not interpret `HIFI_PENDING` as EOF.
+Pass zero for synchronous decoding or pass the read-ahead capacity in frames. Serialize calls on a given handle. Check `hifi_abi_version()` before use. A read that returns `HIFI_PENDING` can be retried. [FFI build instructions](https://github.com/djbird2046/hifi-audio/tree/main/ffi) · [C header](https://github.com/djbird2046/hifi-audio/blob/main/ffi/include/hifi_audio.h) · [C example](tests/ffi.c)
 
 ```sh
 rustup target add aarch64-linux-android aarch64-apple-ios
