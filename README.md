@@ -42,7 +42,7 @@ From C or Flutter FFI call `hifi_player_open`, then `hifi_player_play`. Check `h
 | Linux | Runtime ALSA uses `libasound.so.2`. Use the default PCM, the `pipewire` PCM if its plugin is installed, or `hw:CARD,DEV` for direct playback. Hardware parameters are checked after setup. HiFi may retry through `plughw` on the same device. |
 | AgentOS | Build with `cargo build --release --locked -p hifi-audio-ffi --features broker`. Declare `native.audio` for `broker:default`. For `broker:hw:2,0` also declare `native.audio.exclusive`. The server must acknowledge exclusive mode. The Unix socket defaults to `/agentos-audio.sock`, overridable via `AGENTOS_AUDIO_SOCKET`. Progress uses the session submission clock. |
 
-Native endpoints support mono FC and stereo FL/FR. The broker also accepts explicit multichannel maps. Packed S24 uses three bytes per sample. Strict output may fail on devices that only accept 24 valid bits in a 32-bit container. Use the full-scale fixtures for byte tests and keep them off live speakers.
+Native playback accepts mono FL (0x1), mono FC (0x4), and stereo FL/FR (0x3). Mono speaker routing depends on the backend and device. The broker also accepts explicit multichannel maps. Packed S24 uses three bytes per sample. Strict output may fail on devices that only accept 24 valid bits in a 32-bit container. Use the full-scale fixtures for byte tests and keep them off live speakers.
 
 ## Try it
 

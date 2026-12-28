@@ -42,7 +42,7 @@ cargo run --locked -p hifi-audio-player --features broker --example play -- trac
 - **Linux ARM64 / x64** 运行时加载 `libasound.so.2`。传空使用 ALSA `default`。安装相应插件后可传 `pipewire`。独占必须指定 `hw:CARD,DEV`，并回读设备参数。HiFi 允许在同一设备回退到 `plughw`。用 `cargo build --release --locked -p hifi-audio-ffi --features broker` 构建带可选 Broker 的动态库。
 - **AgentOS** 启用 `broker` 功能并声明 `native.audio`。共享模式指定 `broker:default`，独占模式另需 `native.audio.exclusive` 并指定类似 `broker:hw:2,0` 的设备。请求通过 `AGENTOS_AUDIO_SOCKET` 指定的 Unix 套接字发送，缺省为 `/agentos-audio.sock`。独占要求服务端明确确认 `exclusive`，不自动切换其他设备。此路径用主机会话提交时间估计进度。
 
-当前本机后端接受单声道 FC 和双声道 FL/FR。Broker 可传递有明确声道布局的多声道 PCM。24 位整数使用每样本 3 字节的紧凑格式。只支持 32 位容器的设备可能会拒绝严格播放。测试向量用于字节校验，避免直接用耳机播放满幅测试信号。
+本机播放接受单声道 FL（0x1）、单声道 FC（0x4）和双声道 FL/FR（0x3）。单声道的扬声器路由取决于后端和设备。Broker 可传递有明确声道布局的多声道 PCM。24 位整数使用每样本 3 字节的紧凑格式。只支持 32 位容器的设备可能会拒绝严格播放。测试向量用于字节校验，避免直接用耳机播放满幅测试信号。
 
 ## 快速体验
 

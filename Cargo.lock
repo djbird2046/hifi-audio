@@ -236,7 +236,7 @@ checksum = "e4eba85ea1d0a966a983acd07deee566e67395d2d96b6fb39e62b5a833f1eb0b"
 
 [[package]]
 name = "hifi-audio-core"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "ape-decoder",
  "claxon",
@@ -250,7 +250,7 @@ dependencies = [
 
 [[package]]
 name = "hifi-audio-ffi"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "hifi-audio-core",
  "hifi-audio-player",
@@ -259,7 +259,7 @@ dependencies = [
 
 [[package]]
 name = "hifi-audio-player"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "cc",
  "hifi-audio-core",

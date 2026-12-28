@@ -1,8 +1,33 @@
 use super::*;
 use crate::{Backend, Mode, PcmFormat, Route, SampleFormat, output::Opened};
-use std::sync::Mutex;
+use std::{io::Write, sync::Mutex};
 
 const RAMP_FLAC: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/ramp.flac");
+const MONO_FL_PCM: &[u8] = &[0x00, 0x80, 0xff, 0x7f, 0x01, 0x00, 0xff, 0xff];
+
+fn mono_fl_wav() -> tempfile::NamedTempFile {
+    let data_size = MONO_FL_PCM.len() as u32;
+    let mut bytes = b"RIFF".to_vec();
+    bytes.extend((60 + data_size).to_le_bytes());
+    bytes.extend(b"WAVEfmt ");
+    bytes.extend(40u32.to_le_bytes());
+    bytes.extend(0xfffeu16.to_le_bytes()); // WAVE_FORMAT_EXTENSIBLE
+    bytes.extend(1u16.to_le_bytes());
+    bytes.extend(48000u32.to_le_bytes());
+    bytes.extend(96000u32.to_le_bytes());
+    bytes.extend(2u16.to_le_bytes());
+    bytes.extend(16u16.to_le_bytes());
+    bytes.extend(22u16.to_le_bytes()); // Extension size
+    bytes.extend(16u16.to_le_bytes()); // Valid bits
+    bytes.extend(0x1u32.to_le_bytes()); // Front left
+    bytes.extend([1, 0, 0, 0, 0, 0, 16, 0, 128, 0, 0, 170, 0, 56, 155, 113]); // PCM subtype
+    bytes.extend(b"data");
+    bytes.extend(data_size.to_le_bytes());
+    bytes.extend(MONO_FL_PCM);
+    let mut file = tempfile::Builder::new().suffix(".wav").tempfile().unwrap();
+    file.write_all(&bytes).unwrap();
+    file
+}
 
 fn src() -> Decoder {
     Decoder::open(RAMP_FLAC).unwrap()
@@ -101,6 +126,50 @@ fn shared(_: PcmFormat, _: Option<&str>, _: Mode) -> Result<Opened> {
         route: Route::Shared,
         device_rate: Some(48000),
     })
+}
+
+#[test]
+fn mono_front_left_wav_preserves_layout_and_samples() {
+    struct MonoOutput(usize);
+    impl Sink for MonoOutput {
+        fn queued(&mut self) -> Result<u64> {
+            Ok(0)
+        }
+        fn write(&mut self, pcm: &[u8]) -> Result<usize> {
+            let end = self.0 + pcm.len();
+            assert_eq!(pcm, &MONO_FL_PCM[self.0..end]);
+            self.0 = end;
+            Ok(pcm.len() / 2)
+        }
+    }
+
+    let file = mono_fl_wav();
+    let p = Player::using(
+        Decoder::open(file.path()).unwrap(),
+        Options {
+            mode: Mode::Standard,
+            device: None,
+        },
+        |fmt, _, _| {
+            assert_eq!(fmt.channels(), 1);
+            assert_eq!(fmt.channel_mask, 0x1);
+            assert_eq!(fmt.sample_rate, 48000);
+            assert_eq!(fmt.sample_format, SampleFormat::S16Le);
+            Ok(Opened {
+                sink: Box::new(MonoOutput(0)),
+                backend: Backend::Alsa,
+                route: Route::Shared,
+                device_rate: Some(fmt.sample_rate),
+            })
+        },
+    )
+    .unwrap();
+    let status = p.play().unwrap();
+    assert_eq!(status.output.unwrap().submitted, status.source.format);
+    assert_eq!(
+        await_state(&p, State::Finished).position,
+        (MONO_FL_PCM.len() / 2) as u64
+    );
 }
 
 #[test]
@@ -275,19 +344,26 @@ fn alsa_null_cannot_be_used_as_an_exclusive_device() {
 #[test]
 #[ignore = "needs libasound.so.2 and an ALSA null PCM"]
 fn alsa_null_plays_real_pcm() {
-    let p = Player::open(
-        RAMP_FLAC,
-        Options {
-            mode: Mode::HiFi,
-            device: Some("null".into()),
-        },
-    )
-    .unwrap();
-    let path = p.play().unwrap().output.unwrap();
-    assert_eq!(path.backend, Backend::Alsa);
-    assert_eq!(path.route, Route::Shared);
-    assert!(path.fallback.is_some());
-    assert_eq!(await_state(&p, State::Finished).position, 10531);
+    let mono = mono_fl_wav();
+    for (file, mask, frames) in [
+        (Path::new(RAMP_FLAC), 0x3, 10531),
+        (mono.path(), 0x1, (MONO_FL_PCM.len() / 2) as u64),
+    ] {
+        let p = Player::open(
+            file,
+            Options {
+                mode: Mode::HiFi,
+                device: Some("null".into()),
+            },
+        )
+        .unwrap();
+        let path = p.play().unwrap().output.unwrap();
+        assert_eq!(path.backend, Backend::Alsa);
+        assert_eq!(path.route, Route::Shared);
+        assert_eq!(path.submitted.channel_mask, mask);
+        assert!(path.fallback.is_some());
+        assert_eq!(await_state(&p, State::Finished).position, frames);
+    }
 }
 
 #[test]

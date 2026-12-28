@@ -51,7 +51,8 @@ impl SampleFormat {
 }
 
 /// Interleaved samples in ascending WAVE speaker-mask bit order.
-/// Mono uses front center (0x4), stereo uses left/right (0x3).
+/// When no layout is specified, mono defaults to front center (0x4) and
+/// stereo defaults to front left/right (0x3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PcmFormat {
     pub sample_rate: u32,

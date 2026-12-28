@@ -18,8 +18,8 @@ wavpack = ["hifi-audio-core/wavpack"]
 broker = ["hifi-audio-player/broker"]
 
 [dependencies]
-hifi-audio-core = { version = "0.2.0", path = ".." }
-hifi-audio-player = { version = "0.2.0", path = "../player" }
+hifi-audio-core = { version = "0.2.1", path = ".." }
+hifi-audio-player = { version = "0.2.1", path = "../player" }
 
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "0.21.1"

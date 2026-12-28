@@ -4,6 +4,8 @@ Play local audio through ALSA on Linux, WASAPI on Windows, AudioTrack on Android
 
 `Player::open` accepts every format supported by the decoder through the same interface, including the lossy MP3, AAC-LC, Ogg Vorbis, and Ogg Opus formats. These codecs supply F32LE PCM to playback. [Supported formats](https://github.com/djbird2046/hifi-audio#formats)
 
+Native playback accepts mono PCM labelled front left (FL) or front center (FC), and stereo FL/FR. Mono speaker routing depends on the backend and device.
+
 `hifi_audio_player` also exports `Decoder` and `BufferedDecoder`, so projects that both read PCM and play files can use this crate for both.
 
 ## Install

@@ -31,9 +31,9 @@ pub(crate) fn native(fmt: PcmFormat, device: Option<&str>, mode: Mode) -> Result
         )));
     }
     // Do not guess multichannel speaker order on devices without a layout contract.
-    if !matches!(fmt.channel_mask, 3 | 4) {
+    if !matches!(fmt.channel_mask, 0x1 | 0x3 | 0x4) {
         return Err(Error::Unavailable(
-            "native playback requires stereo FL/FR or mono FC".into(),
+            "native playback requires stereo FL/FR or mono FL or FC".into(),
         ));
     }
     #[cfg(target_os = "linux")]

@@ -94,7 +94,10 @@ pub(super) fn open(fmt: PcmFormat, device: Option<&str>, mode: Mode) -> Result<O
                 // Some mono/stereo drivers accept the equivalent legacy descriptor only.
                 wave.Format.cbSize = 0;
                 wave.Format.wFormatTag = if float { 3 } else { 1 };
-                if client.IsFormatSupported(exclusive, &wave.Format, None) != S_OK {
+                // The legacy descriptor cannot represent an explicit mono FL position.
+                if fmt.channel_mask == 0x1
+                    || client.IsFormatSupported(exclusive, &wave.Format, None) != S_OK
+                {
                     return Err(Error::Unavailable(
                         "WASAPI rejected the exact exclusive format".into(),
                     ));
